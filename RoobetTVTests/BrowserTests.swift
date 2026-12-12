@@ -59,27 +59,29 @@ final class BrowserTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(600))
     }
 
+    /// One press must be exactly one click: a doubled click could place a bet twice.
+    private let oneClick = "pointerdowntrue touchstarttrue pointeruptrue touchendtrue mousedowntrue clicktrue"
+    private let canvas = "<canvas id=c style='width:100vw;height:100vh;display:block;background:#080'></canvas>"
+    private let report = "for(const t of ['pointerdown','pointerup','touchstart','touchend','mousedown','click'])c.addEventListener(t,e=>send(t+e.isTrusted))"
+
     func testClickReachesPage() async throws {
         try launch()
-        try await page("<button style='position:fixed;left:0;top:0;width:100vw;height:100vh'>x</button><script>for(const t of ['pointerdown','touchstart','click'])addEventListener(t,e=>log.push(t+e.isTrusted))</script>")
+        try await page("\(canvas)<script>const send=m=>log.push(m);\(report)</script>")
         try await click(x: 900, y: 500)
-        let log = await js("log.join()") as? String ?? ""
-        print("CLICK LOG:", log)
-        XCTAssertTrue(log.contains("pointerdowntrue"), log)
-        XCTAssertTrue(log.contains("clicktrue"), log)
+        let log = await js("log.join(' ')") as? String
+        XCTAssertEqual(log, oneClick)
     }
 
+    /// Third-party games run in cross-origin frames and draw on a canvas.
     func testClickReachesCrossOriginGameFrame() async throws {
         try launch()
         try await page("""
         <script>onmessage=e=>log.push(e.data)</script>
-        <iframe sandbox="allow-scripts" style="position:fixed;left:0;top:0;width:100vw;height:100vh;border:0" srcdoc="<body style='margin:0'><canvas style='width:100vw;height:100vh;background:#080'></canvas><script>for(const t of ['pointerdown','click'])addEventListener(t,e=>parent.postMessage(t+e.isTrusted,'*'))</script>"></iframe>
+        <iframe sandbox="allow-scripts" style="position:fixed;left:0;top:0;width:100vw;height:100vh;border:0" srcdoc="<!doctype html><body style='margin:0'>\(canvas)<script>const send=m=>parent.postMessage(m,'*');\(report)</script>"></iframe>
         """)
         try await click(x: 900, y: 500)
-        let log = await js("log.join()") as? String ?? ""
-        print("IFRAME LOG:", log)
-        XCTAssertTrue(log.contains("pointerdowntrue"), log)
-        XCTAssertTrue(log.contains("clicktrue"), log)
+        let log = await js("log.join(' ')") as? String
+        XCTAssertEqual(log, oneClick)
     }
 
     func testTextEntryReplacesFieldValue() async throws {

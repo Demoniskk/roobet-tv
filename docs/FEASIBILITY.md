@@ -1,7 +1,7 @@
 # Roobet TV: feasibility report
 
-Written 2026-12-12 from source code and public pages. Nothing here has been run on an Apple TV yet;
-items marked **unproven** need the simulator or the device.
+Written 2026-12-12 and updated the same day with results from the tvOS 26.5 simulator.
+Items marked **unproven** still need a check on the Apple TV.
 
 ## 1. Verdict
 
@@ -15,8 +15,8 @@ Expected limits:
 | Area | Expectation | Why |
 |---|---|---|
 | Lobby, account, search | Should work | Ordinary web page, API on the same origin (`roobet.com/_api`) |
-| Canvas/WebGL games in iframes | Likely, **unproven** | Needs real touches, see section 3 |
-| Live-dealer video | **Probably will not play** | Open-source WebKit compiles Media Source and WebRTC out on tvOS |
+| Canvas/WebGL games in iframes | Clicks work in a test frame; real games **unproven** | Uses real touches, see section 3 |
+| Live-dealer video | **Probably will not play** | Media Source and WebRTC are missing, confirmed in the simulator |
 | Cloudflare check | **Unproven** | Your own press is passed on as a touch. If Cloudflare still refuses, the app does not work around it |
 | Google/Steam/wallet login, external payment pages | Blocked | Required by the lockdown. Use email and password |
 | Date pickers and `<select>` menus | **Unproven** | Do sign-up and ID checks on a phone |
@@ -39,6 +39,7 @@ All private API use is in `RoobetTV/Engine`.
 - **Loading:** `dlopen` WebKit, look classes up by name, call them through declared protocols.
 - **Clicks:** each Select press becomes a real `UITouch` at the cursor. WebKit's simpler "synthetic click"
   was rejected: `Element.cpp` skips `pointerdown` for it, and it contains an assertion that can crash the app.
+  On tvOS, WebKit's recognizers refuse finger touches until their allowed touch and press types are changed.
 - **Text:** `_inputDelegate` reports the focused field, a native tvOS prompt collects the text,
   `_retainActiveFocusedState` keeps the field focused, and `insertText:` types it in.
 - **Lockdown:** the main frame may only open `https://roobet.com` and `https://www.roobet.com`
