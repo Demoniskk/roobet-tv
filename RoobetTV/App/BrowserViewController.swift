@@ -8,6 +8,7 @@ final class BrowserViewController: UIViewController {
     private(set) var engine: WebEngine?
 
     private let policy: NavigationPolicy
+    private let home: URL?
     private let session: SessionStore
     private let cursor = CursorView()
     private let touch = TouchInjector()
@@ -23,7 +24,8 @@ final class BrowserViewController: UIViewController {
     private var noticeTimer: Timer?
     private var saveTimer: Timer?
 
-    init(policy: NavigationPolicy = .init(), session: SessionStore = .init()) {
+    init(policy: NavigationPolicy = .init(), session: SessionStore = .init(), home: URL? = NavigationPolicy.home) {
+        self.home = home
         self.policy = policy
         self.session = session
         super.init(nibName: nil, bundle: nil)
@@ -71,7 +73,9 @@ final class BrowserViewController: UIViewController {
             show(.failed("This tvOS version does not provide the web engine the app needs."))
             return
         }
-        engine.setCookies(session.load()) { engine.load(NavigationPolicy.home) }
+        engine.setCookies(session.load()) { [home] in
+            if let home { engine.load(home) }
+        }
         // Also saved when leaving the app; the timer covers the app being killed.
         saveTimer = .scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.saveSession() }
     }

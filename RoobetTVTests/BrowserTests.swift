@@ -8,9 +8,9 @@ final class BrowserTests: XCTestCase {
     private var browser: BrowserViewController!
     private var engine: WebEngine { browser.engine! }
 
-    private func launch(_ policy: NavigationPolicy = .init()) throws {
+    private func launch(_ policy: NavigationPolicy = .init(), home: URL? = nil) throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        browser = BrowserViewController(policy: policy, session: SessionStore(service: "RoobetTV.tests"))
+        browser = BrowserViewController(policy: policy, session: SessionStore(service: "RoobetTV.tests"), home: home)
         window = RemoteWindow(windowScene: scene)
         window.remote = browser.remote
         window.rootViewController = browser
@@ -130,6 +130,7 @@ final class BrowserTests: XCTestCase {
         try launch()
         let cookie = HTTPCookie(properties: [.name: "probe", .value: "1", .domain: "roobet.com", .path: "/", .secure: "TRUE", .expires: Date(timeIntervalSinceNow: 3600)])!
         await withCheckedContinuation { done in engine.setCookies([cookie]) { done.resume() } }
+        try await page("<p>cookies</p>")
         engine.reload()
         try await Task.sleep(for: .seconds(2))
         let names = await withCheckedContinuation { done in engine.getCookies { done.resume(returning: $0.map(\.name)) } }
@@ -138,12 +139,12 @@ final class BrowserTests: XCTestCase {
 
     /// Information for the report: the live site, and what this WebKit supports.
     func testLiveSite() async throws {
-        try launch()
+        try launch(home: NavigationPolicy.home)
         try await wait("roobet.com", seconds: 60) { browser.model.phase != .splash }
         try await Task.sleep(for: .seconds(12))
         snapshot("roobet-live")
         let facts = await js("""
-        JSON.stringify({url:location.href,title:document.title,ua:navigator.userAgent,width:innerWidth,text:document.body?.innerText.slice(0,300),
+        JSON.stringify({url:location.href,title:document.title,ua:navigator.userAgent,width:innerWidth,layout:document.documentElement.clientWidth,content:document.documentElement.scrollWidth,text:document.body?.innerText.slice(0,300),
         mse:'MediaSource' in window,mmse:'ManagedMediaSource' in window,rtc:'RTCPeerConnection' in window,touch:'ontouchstart' in window,
         webgl:!!document.createElement('canvas').getContext('webgl2'),wasm:typeof WebAssembly,storage:(()=>{try{localStorage.x=1;return localStorage.x}catch(e){return String(e)}})()})
         """)

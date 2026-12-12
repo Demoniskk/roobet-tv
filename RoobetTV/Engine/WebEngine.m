@@ -1,5 +1,6 @@
 #import "WebEngine.h"
 #import <dlfcn.h>
+#import <objc/message.h>
 
 // The tvOS SDK has no WebKit headers. These protocols only declare the signatures used below, so the
 // compiler generates correct calls to classes that are looked up at runtime.
@@ -61,7 +62,6 @@
 - (void)_setInputDelegate:(id)delegate;
 - (void (^)(void))_retainActiveFocusedState;
 - (UIScrollView *)scrollView;
-- (void)setPageZoom:(CGFloat)zoom;
 - (NSURL *)URL;
 - (BOOL)canGoBack;
 - (id)loadRequest:(NSURLRequest *)request;
@@ -82,8 +82,9 @@ static const NSInteger RTInputSessionDisallow = 2;
 enum { RTInputContentEditable = 1, RTInputPassword = 3, RTInputEmail = 6, RTInputURL = 7,
        RTInputPhone = 8, RTInputNumber = 9, RTInputNumberPad = 10 };
 
-// Calibrated for a TV across the room: 1920 points at 1.5 gives the page a 1280-pixel-wide layout.
-static const CGFloat RTPageZoom = 1.5;
+// Calibrated for a TV across the room: the page is laid out 1280 wide and enlarged to 1920.
+// WebKit's own pageZoom is not used because it leaves the layout 1920 wide and cuts off the right side.
+static const CGFloat RTViewScale = 1.5;
 
 static Class RTClass(NSString *name) {
     static dispatch_once_t once;
@@ -107,21 +108,31 @@ static id RTMakeDataStore(void) {
 
     NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
     NSURL *base = [caches URLByAppendingPathComponent:@"WebData" isDirectory:YES];
-    for (NSString *key in @[@"_webStorageDirectory", @"_indexedDBDatabaseDirectory", @"_cacheStorageDirectory",
-                            @"_serviceWorkerRegistrationDirectory", @"_resourceLoadStatisticsDirectory",
-                            @"networkCacheDirectory", @"generalStorageDirectory", @"hstsStorageDirectory"]) {
-        NSURL *folder = [base URLByAppendingPathComponent:key isDirectory:YES];
-        [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
-        @try {
-            [configuration setValue:folder forKey:key];
-        } @catch (NSException *exception) {
-            NSLog(@"[Engine] Storage folder %@ not supported: %@", key, exception.reason);
+    NSDictionary<NSString *, NSString *> *folders = @{
+        @"LocalStorage": @"_setWebStorageDirectory:",
+        @"IndexedDB": @"_setIndexedDBDatabaseDirectory:",
+        @"CacheStorage": @"_setCacheStorageDirectory:",
+        @"ServiceWorkers": @"_setServiceWorkerRegistrationDirectory:",
+        @"Statistics": @"_setResourceLoadStatisticsDirectory:",
+        @"NetworkCache": @"setNetworkCacheDirectory:",
+        @"General": @"setGeneralStorageDirectory:",
+        @"HSTS": @"setHSTSStorageDirectory:",
+    };
+    for (NSString *name in folders) {
+        SEL setter = NSSelectorFromString(folders[name]);
+        if (![configuration respondsToSelector:setter]) {
+            NSLog(@"[Engine] Storage folder %@ is not supported", name);
+            continue;
         }
+        NSURL *folder = [base URLByAppendingPathComponent:name isDirectory:YES];
+        [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
+        ((void (*)(id, SEL, NSURL *))objc_msgSend)(configuration, setter, folder);
     }
     return [(id<RTDataStore>)[storeClass alloc] _initWithConfiguration:configuration];
 }
 
 @implementation WebEngine {
+    UIView *_container;
     UIView<RTWebView> *_webView;
     void (^_releaseFocus)(void);
 }
@@ -147,11 +158,15 @@ static id RTMakeDataStore(void) {
         id script = [(id<RTUserScript>)[RTClass(@"WKUserScript") alloc] initWithSource:style injectionTime:1 forMainFrameOnly:NO];
         [[configuration userContentController] addUserScript:script];
 
-        _webView = [(id<RTWebView>)[webViewClass alloc] initWithFrame:frame configuration:configuration];
+        CGRect layout = CGRectMake(0, 0, frame.size.width / RTViewScale, frame.size.height / RTViewScale);
+        _webView = (UIView<RTWebView> *)[(id<RTWebView>)[webViewClass alloc] initWithFrame:layout configuration:configuration];
+        _container = [[UIView alloc] initWithFrame:frame];
+        _webView.center = CGPointMake(CGRectGetMidX(_container.bounds), CGRectGetMidY(_container.bounds));
+        _webView.transform = CGAffineTransformMakeScale(RTViewScale, RTViewScale);
+        [_container addSubview:_webView];
         [_webView setNavigationDelegate:self];
         [_webView setUIDelegate:self];
         [_webView _setInputDelegate:self];
-        [_webView setPageZoom:RTPageZoom];
         _webView.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     } @catch (NSException *exception) {
         NSLog(@"[Engine] WebKit setup failed: %@", exception);
@@ -160,7 +175,7 @@ static id RTMakeDataStore(void) {
     return _webView ? self : nil;
 }
 
-- (UIView *)view { return _webView; }
+- (UIView *)view { return _container; }
 - (UIScrollView *)scrollView { return _webView.scrollView; }
 - (BOOL)canGoBack { return _webView.canGoBack; }
 - (NSURL *)URL { return _webView.URL; }
