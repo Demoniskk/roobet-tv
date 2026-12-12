@@ -5,8 +5,8 @@ NS_ASSUME_NONNULL_BEGIN
 @class WebEngine;
 
 @protocol WebEngineDelegate <NSObject>
-- (BOOL)engine:(WebEngine *)engine shouldLoadURL:(NSURL *)url inMainFrame:(BOOL)mainFrame;
-- (void)engine:(WebEngine *)engine didBlockURL:(nullable NSURL *)url;
+- (BOOL)engine:(WebEngine *)engine shouldLoadURL:(NSURL *)url inMainFrame:(BOOL)mainFrame NS_SWIFT_NAME(engine(_:shouldLoad:inMainFrame:));
+- (void)engine:(WebEngine *)engine didBlockURL:(nullable NSURL *)url NS_SWIFT_NAME(engine(_:didBlock:));
 - (void)engineDidStartLoading:(WebEngine *)engine;
 - (void)engineDidFinishLoading:(WebEngine *)engine;
 - (void)engine:(WebEngine *)engine didFailWithMessage:(NSString *)message;
@@ -31,7 +31,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) BOOL canGoBack;
 @property (nonatomic, readonly, nullable) NSURL *URL;
 
-- (void)loadURL:(NSURL *)url;
+- (void)loadURL:(NSURL *)url NS_SWIFT_NAME(load(_:));
 - (void)loadHTML:(NSString *)html baseURL:(NSURL *)baseURL;
 - (void)reload;
 - (void)goBack;
