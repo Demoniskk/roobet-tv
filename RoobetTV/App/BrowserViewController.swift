@@ -25,6 +25,9 @@ final class BrowserViewController: UIViewController {
         set { UserDefaults.standard.set(newValue, forKey: "pictureQuality") }
     }
 
+    /// Hides Roobet's page around an open game. Off at launch, because it also hides the site's own buttons.
+    var showsGameOnly = false { didSet { applyGameOnly() } }
+
     private var pressTravel = CGPoint.zero
     private var isDragging = false
     private var isHighlightPending = false
@@ -91,6 +94,10 @@ final class BrowserViewController: UIViewController {
     private func applyQuality() {
         // Never above the TV's own scale: on an HD TV that would only add work.
         engine?.setRenderScale(min(Self.qualities[quality].scale, UIScreen.main.scale))
+    }
+
+    private func applyGameOnly() {
+        engine?.evaluate("window.__gameOnly=\(showsGameOnly);0") { _ in }
     }
 
     func saveSession() {
@@ -245,6 +252,7 @@ final class BrowserViewController: UIViewController {
         menu.addAction(UIAlertAction(title: "Reload Page", style: .default) { [weak self] _ in self?.engine?.reload() })
         menu.addAction(UIAlertAction(title: "Roobet Home", style: .default) { [weak self] _ in self?.engine?.load(NavigationPolicy.home) })
         menu.addAction(UIAlertAction(title: "Picture Quality: \(Self.qualities[quality].name)", style: .default) { [weak self] _ in self?.showQualityMenu() })
+        menu.addAction(UIAlertAction(title: "Show Only the Game: \(showsGameOnly ? "On" : "Off")", style: .default) { [weak self] _ in self?.showsGameOnly.toggle() })
         menu.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         present(menu, animated: true)
         measureFrameRate { [weak menu] in menu?.message = "\($0) frames per second" }
@@ -290,6 +298,7 @@ extension BrowserViewController: WebEngineDelegate {
     func engineDidFinishLoading(_ engine: WebEngine) {
         model.isLoading = false
         cursor.target = nil
+        applyGameOnly() // a new page starts without the flag
         show(.ready)
         saveSession()
     }

@@ -173,6 +173,23 @@ final class BrowserTests: XCTestCase {
         try await wait("resume") { await js(states) as? String == "running,running" }
     }
 
+    func testShowOnlyTheGame() async throws {
+        try launch()
+        browser.showsGameOnly = true
+        try await page("""
+        <meta http-equiv="Content-Security-Policy" content="style-src-elem 'none'">
+        <p id=site>x</p><div id=dialog role=dialog><b id=inner>x</b></div><iframe id=f srcdoc="game" style="width:90vw;height:80vh"></iframe>
+        """)
+        let states = "[site,f,inner].map(e=>getComputedStyle(e).visibility).join()"
+        try await wait("page hidden") { await js(states) as? String == "hidden,visible,visible" }
+        browser.showsGameOnly = false
+        try await wait("page back") { await js(states) as? String == "visible,visible,visible" }
+        browser.showsGameOnly = true
+        try await wait("hidden again") { await js(states) as? String == "hidden,visible,visible" }
+        _ = await js("f.remove()")
+        try await wait("page back after leaving the game") { await js("getComputedStyle(site).visibility") as? String == "visible" }
+    }
+
     func testHighlightFollowsCursor() async throws {
         try launch()
         try await page("<button style='position:fixed;left:200px;top:100px;width:200px;height:100px'>x</button>")

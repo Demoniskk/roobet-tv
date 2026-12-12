@@ -167,9 +167,16 @@ static id RTMakeDataStore(void) {
 
         // While a large frame (a game) is on screen, pause the site's endlessly looping decorations around it.
         // Animations that end by themselves keep running, because menus and dialogs use them to appear.
-        NSString *calm = @"(()=>{const paused=new Set();setInterval(()=>{"
-            "const game=[...document.querySelectorAll('iframe')].some(f=>{const r=f.getBoundingClientRect();"
+        // With window.__gameOnly set, everything but the game and open dialogs is hidden too, so it need not be drawn.
+        // It is an adopted sheet because the site's content security policy may refuse a <style> element.
+        NSString *calm = @"(()=>{const paused=new Set(),sheet=new CSSStyleSheet();"
+            "sheet.replaceSync('body{visibility:hidden!important}[data-rt-game],[role=dialog]{visibility:visible!important}');"
+            "setInterval(()=>{"
+            "const game=[...document.querySelectorAll('iframe')].find(f=>{const r=f.getBoundingClientRect();"
             "return r.width*r.height>innerWidth*innerHeight/4});"
+            "const hide=!!(game&&window.__gameOnly),sheets=document.adoptedStyleSheets;"
+            "if(hide)game.setAttribute('data-rt-game','');"
+            "if(hide!==sheets.includes(sheet))document.adoptedStyleSheets=hide?[...sheets,sheet]:sheets.filter(s=>s!==sheet);"
             "if(game){for(const a of document.getAnimations())"
             "if(a.playState==='running'&&a.effect?.getComputedTiming().iterations===Infinity){a.pause();paused.add(a)}}"
             "else{for(const a of paused)if(a.playState==='paused')a.play();paused.clear()}},2000)})()";
