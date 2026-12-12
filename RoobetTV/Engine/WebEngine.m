@@ -165,6 +165,17 @@ static id RTMakeDataStore(void) {
         id soundScript = [(id<RTUserScript>)[RTClass(@"WKUserScript") alloc] initWithSource:sound injectionTime:0 forMainFrameOnly:YES];
         [[configuration userContentController] addUserScript:soundScript];
 
+        // While a large frame (a game) is on screen, pause the site's endlessly looping decorations around it.
+        // Animations that end by themselves keep running, because menus and dialogs use them to appear.
+        NSString *calm = @"(()=>{const paused=new Set();setInterval(()=>{"
+            "const game=[...document.querySelectorAll('iframe')].some(f=>{const r=f.getBoundingClientRect();"
+            "return r.width*r.height>innerWidth*innerHeight/4});"
+            "if(game){for(const a of document.getAnimations())"
+            "if(a.playState==='running'&&a.effect?.getComputedTiming().iterations===Infinity){a.pause();paused.add(a)}}"
+            "else{for(const a of paused)if(a.playState==='paused')a.play();paused.clear()}},2000)})()";
+        id calmScript = [(id<RTUserScript>)[RTClass(@"WKUserScript") alloc] initWithSource:calm injectionTime:1 forMainFrameOnly:YES];
+        [[configuration userContentController] addUserScript:calmScript];
+
         CGRect layout = CGRectMake(0, 0, frame.size.width / RTViewScale, frame.size.height / RTViewScale);
         _webView = (UIView<RTWebView> *)[(id<RTWebView>)[webViewClass alloc] initWithFrame:layout configuration:configuration];
         _container = [[UIView alloc] initWithFrame:frame];

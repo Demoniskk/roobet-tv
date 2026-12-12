@@ -11,6 +11,7 @@ final class BrowserViewController: UIViewController {
     private let home: URL?
     private let session: SessionStore
     private let cursor = CursorView()
+    var highlightedFrame: CGRect? { cursor.target }
     private let touch = TouchInjector()
     private lazy var shell = UIHostingController(rootView: ShellView(model: model))
 
@@ -213,8 +214,14 @@ final class BrowserViewController: UIViewController {
 
     /// Outlines the clickable element under the cursor. The page cannot look inside game iframes, so none is shown there.
     private func updateHighlight() {
-        guard !isHighlightPending, let engine else { return }
+        guard !isHighlightPending else { return }
         isHighlightPending = true
+        // At most ten times a second: the page answers on the same thread that runs the game.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.findTarget() }
+    }
+
+    private func findTarget() {
+        guard let engine else { return }
         let size = view.bounds.size
         let x = cursor.position.x / size.width, y = cursor.position.y / size.height
         let script = """

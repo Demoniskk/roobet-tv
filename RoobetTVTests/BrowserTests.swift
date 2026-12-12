@@ -161,6 +161,28 @@ final class BrowserTests: XCTestCase {
         snapshot("menu")
     }
 
+    func testDecorationsPauseOnlyWhileAGameIsOpen() async throws {
+        try launch()
+        try await page("""
+        <style>@keyframes k{to{opacity:.5}}</style><p id=loop style="animation:k 1s infinite">x</p><p id=once style="animation:k 60s">x</p>
+        <iframe id=f srcdoc="game" style="width:90vw;height:80vh"></iframe>
+        """)
+        let states = "[loop,once].map(e=>e.getAnimations()[0].playState).join()"
+        try await wait("pause") { await js(states) as? String == "paused,running" }
+        _ = await js("f.remove()")
+        try await wait("resume") { await js(states) as? String == "running,running" }
+    }
+
+    func testHighlightFollowsCursor() async throws {
+        try launch()
+        try await page("<button style='position:fixed;left:200px;top:100px;width:200px;height:100px'>x</button>")
+        browser.remote.onSwipe(CGPoint(x: -5000, y: -5000))
+        browser.remote.onSwipe(CGPoint(x: 446, y: 221))
+        try await wait("outline") { browser.highlightedFrame == CGRect(x: 300, y: 150, width: 300, height: 150) }
+        browser.remote.onSwipe(CGPoint(x: 900, y: 500))
+        try await wait("no outline") { browser.highlightedFrame == nil }
+    }
+
     func testScrolling() async throws {
         try launch()
         try await page("<div style='height:5000px'>x</div>")
