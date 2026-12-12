@@ -16,7 +16,8 @@ Expected limits:
 |---|---|---|
 | Lobby, account, search | Should work | Ordinary web page, API on the same origin (`roobet.com/_api`) |
 | Canvas/WebGL games in iframes | Clicks work in a test frame; real games **unproven** | Uses real touches, see section 3 |
-| Live-dealer video | **Probably will not play** | Media Source and WebRTC are missing, confirmed in the simulator |
+| Live-dealer video | Works, with sound | Reported by the user on the real Apple TV, although Media Source and WebRTC are missing in the simulator |
+| Slot frame rate | **About 20 fps (Sharp) to 30 fps (Fast)** | Measured on the real Apple TV. WebKit's build script leaves the JIT entitlement out of the tvOS web process, so game code most likely runs interpreted; an app cannot change that |
 | Cloudflare check | **Unproven** | Your own press is passed on as a touch. If Cloudflare still refuses, the app does not work around it |
 | Google/Steam/wallet login, external payment pages | Blocked | Required by the lockdown. Use email and password |
 | Date pickers and `<select>` menus | **Unproven** | Do sign-up and ID checks on a phone |
