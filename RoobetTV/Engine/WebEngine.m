@@ -158,6 +158,12 @@ static id RTMakeDataStore(void) {
         id script = [(id<RTUserScript>)[RTClass(@"WKUserScript") alloc] initWithSource:style injectionTime:1 forMainFrameOnly:NO];
         [[configuration userContentController] addUserScript:script];
 
+        // Slots use Web Audio, which WebKit plays as "ambient" sound: silent on Apple TV. Ask for the category video
+        // uses. Main frame only, because WebKit ignores the request in third-party frames; it covers their sound too.
+        NSString *sound = @"try{navigator.audioSession.type='playback'}catch(e){}";
+        id soundScript = [(id<RTUserScript>)[RTClass(@"WKUserScript") alloc] initWithSource:sound injectionTime:0 forMainFrameOnly:YES];
+        [[configuration userContentController] addUserScript:soundScript];
+
         CGRect layout = CGRectMake(0, 0, frame.size.width / RTViewScale, frame.size.height / RTViewScale);
         _webView = (UIView<RTWebView> *)[(id<RTWebView>)[webViewClass alloc] initWithFrame:layout configuration:configuration];
         _container = [[UIView alloc] initWithFrame:frame];

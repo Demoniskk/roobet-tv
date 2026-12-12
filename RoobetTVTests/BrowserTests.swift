@@ -84,6 +84,24 @@ final class BrowserTests: XCTestCase {
         XCTAssertEqual(log, oneClick)
     }
 
+    /// Slot sound: Web Audio in a third-party frame, started by a press. Cannot prove it is audible, only that it runs.
+    func testSlotSoundRunsInPlaybackCategory() async throws {
+        try launch()
+        try await page("""
+        <script>onmessage=e=>log.push(e.data)</script>
+        <iframe sandbox="allow-scripts" style="position:fixed;left:0;top:0;width:100vw;height:100vh;border:0" srcdoc="<!doctype html><body style='margin:0'>\(canvas)<script>
+        const a=new AudioContext(),o=a.createOscillator(),n=a.createAnalyser();o.connect(n);n.connect(a.destination);o.start();
+        c.addEventListener('click',()=>{a.resume();setTimeout(()=>{const d=new Float32Array(n.fftSize);n.getFloatTimeDomainData(d);
+        parent.postMessage(a.state+' moving:'+(a.currentTime>0.3)+' signal:'+d.some(v=>Math.abs(v)>0.1),'*')},1500)})</script>"></iframe>
+        """)
+        let type = await js("navigator.audioSession.type") as? String
+        XCTAssertEqual(type, "playback")
+        try await click(x: 900, y: 500)
+        try await wait("sound report") { await js("log.length") as? Int ?? 0 > 0 }
+        let log = await js("log.join()") as? String
+        XCTAssertEqual(log, "running moving:true signal:true")
+    }
+
     func testTextEntryReplacesFieldValue() async throws {
         try launch()
         try await page("<input id=a placeholder='Email' value='old' style='position:fixed;left:0;top:0;width:100vw;height:50vh'><script>a.oninput=()=>log.push('input')</script>")
