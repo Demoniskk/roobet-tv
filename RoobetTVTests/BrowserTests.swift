@@ -1,0 +1,154 @@
+import XCTest
+@testable import RoobetTV
+
+/// Runs the real engine in the simulator with the app's own window and view controller.
+@MainActor
+final class BrowserTests: XCTestCase {
+    private var window: RemoteWindow!
+    private var browser: BrowserViewController!
+    private var engine: WebEngine { browser.engine! }
+
+    private func launch(_ policy: NavigationPolicy = .init()) throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        browser = BrowserViewController(policy: policy, session: SessionStore(service: "RoobetTV.tests"))
+        window = RemoteWindow(windowScene: scene)
+        window.remote = browser.remote
+        window.rootViewController = browser
+        window.makeKeyAndVisible()
+        _ = try XCTUnwrap(browser.engine, "WebKit did not load")
+    }
+
+    override func tearDown() async throws { window?.isHidden = true }
+
+    private func js(_ script: String) async -> Any? {
+        await withCheckedContinuation { done in engine.evaluate(script) { done.resume(returning: $0) } }
+    }
+
+    private func wait(_ what: String, seconds: Double = 15, until condition: () async -> Bool) async throws {
+        let end = Date(timeIntervalSinceNow: seconds)
+        while Date() < end {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        snapshot("timeout-\(what)")
+        XCTFail("Timed out: \(what)")
+    }
+
+    private func snapshot(_ name: String) {
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func page(_ body: String) async throws {
+        engine.loadHTML("<!doctype html><meta name=viewport content='width=device-width'><body style='margin:0;background:#fff'><script>window.log=[]</script>\(body)",
+                        baseURL: NavigationPolicy.home)
+        try await wait("test page") { await js("document.readyState=='complete' && !!window.log") as? Bool == true && browser.model.phase == .ready }
+        try await Task.sleep(for: .seconds(1)) // first frame on screen
+    }
+
+    /// Moves the cursor from the centre by swiping and presses Select, through the app's remote handlers.
+    private func click(x: Double, y: Double) async throws {
+        browser.remote.onSwipe(CGPoint(x: -5000, y: -5000))
+        browser.remote.onSwipe(CGPoint(x: x - 4, y: y - 4))
+        browser.remote.onSelect(true)
+        try await Task.sleep(for: .milliseconds(80))
+        browser.remote.onSelect(false)
+        try await Task.sleep(for: .milliseconds(600))
+    }
+
+    func testClickReachesPage() async throws {
+        try launch()
+        try await page("<button style='position:fixed;left:0;top:0;width:100vw;height:100vh'>x</button><script>for(const t of ['pointerdown','touchstart','click'])addEventListener(t,e=>log.push(t+e.isTrusted))</script>")
+        try await click(x: 900, y: 500)
+        let log = await js("log.join()") as? String ?? ""
+        print("CLICK LOG:", log)
+        XCTAssertTrue(log.contains("pointerdowntrue"), log)
+        XCTAssertTrue(log.contains("clicktrue"), log)
+    }
+
+    func testClickReachesCrossOriginGameFrame() async throws {
+        try launch()
+        try await page("""
+        <script>onmessage=e=>log.push(e.data)</script>
+        <iframe sandbox="allow-scripts" style="position:fixed;left:0;top:0;width:100vw;height:100vh;border:0" srcdoc="<body style='margin:0'><canvas style='width:100vw;height:100vh;background:#080'></canvas><script>for(const t of ['pointerdown','click'])addEventListener(t,e=>parent.postMessage(t+e.isTrusted,'*'))</script>"></iframe>
+        """)
+        try await click(x: 900, y: 500)
+        let log = await js("log.join()") as? String ?? ""
+        print("IFRAME LOG:", log)
+        XCTAssertTrue(log.contains("pointerdowntrue"), log)
+        XCTAssertTrue(log.contains("clicktrue"), log)
+    }
+
+    func testTextEntryReplacesFieldValue() async throws {
+        try launch()
+        try await page("<input id=a placeholder='Email' value='old' style='position:fixed;left:0;top:0;width:100vw;height:50vh'><script>a.oninput=()=>log.push('input')</script>")
+        try await click(x: 900, y: 200)
+        try await wait("text prompt") { browser.presentedViewController is UIAlertController }
+        guard let prompt = browser.presentedViewController as? UIAlertController else { return }
+        XCTAssertEqual(prompt.title, "Email")
+        XCTAssertEqual(prompt.textFields?.first?.text, "old")
+        prompt.dismiss(animated: false)
+        try await Task.sleep(for: .seconds(1))
+        engine.insertText("me@example.com")
+        try await wait("typed text") { await js("a.value") as? String == "me@example.com" }
+        let log = await js("log.length") as? Int ?? 0
+        XCTAssertGreaterThan(log, 0, "the page must receive input events")
+    }
+
+    func testExternalNavigationAndPopupsAreBlocked() async throws {
+        try launch()
+        for script in ["location.href='https://example.com/'", "window.open('https://example.com/')",
+                       "{const a=document.createElement('a');a.href='https://example.com/';a.target='_blank';document.body.append(a);a.click()}",
+                       "location.href='itms-apps://apple.com'"] {
+            try await page("<p>start</p>")
+            browser.model.notice = nil
+            _ = await js(script + ";0")
+            try await wait("notice for \(script)") { browser.model.notice != nil }
+            XCTAssertEqual(engine.url?.host(), "roobet.com", script)
+        }
+    }
+
+    /// wikipedia.org redirects to www.wikipedia.org, which this policy does not list.
+    func testServerRedirectToUnlistedHostIsBlocked() async throws {
+        try launch(NavigationPolicy(allowedHosts: ["wikipedia.org"]))
+        engine.load(URL(string: "https://wikipedia.org/")!)
+        try await wait("redirect block", seconds: 30) { browser.model.notice?.contains("www.wikipedia.org") == true }
+        XCTAssertNotEqual(engine.url?.host(), "www.wikipedia.org")
+    }
+
+    func testScrolling() async throws {
+        try launch()
+        try await page("<div style='height:5000px'>x</div>")
+        browser.remote.onScroll(.down)
+        try await wait("scroll") { (await js("scrollY") as? Double ?? 0) > 100 }
+    }
+
+    func testCookiesReachEngineAndSurviveReload() async throws {
+        try launch()
+        let cookie = HTTPCookie(properties: [.name: "probe", .value: "1", .domain: "roobet.com", .path: "/", .secure: "TRUE", .expires: Date(timeIntervalSinceNow: 3600)])!
+        await withCheckedContinuation { done in engine.setCookies([cookie]) { done.resume() } }
+        engine.reload()
+        try await Task.sleep(for: .seconds(2))
+        let names = await withCheckedContinuation { done in engine.getCookies { done.resume(returning: $0.map(\.name)) } }
+        XCTAssertTrue(names.contains("probe"))
+    }
+
+    /// Information for the report: the live site, and what this WebKit supports.
+    func testLiveSite() async throws {
+        try launch()
+        try await wait("roobet.com", seconds: 60) { browser.model.phase != .splash }
+        try await Task.sleep(for: .seconds(12))
+        snapshot("roobet-live")
+        let facts = await js("""
+        JSON.stringify({url:location.href,title:document.title,ua:navigator.userAgent,width:innerWidth,text:document.body?.innerText.slice(0,300),
+        mse:'MediaSource' in window,mmse:'ManagedMediaSource' in window,rtc:'RTCPeerConnection' in window,touch:'ontouchstart' in window,
+        webgl:!!document.createElement('canvas').getContext('webgl2'),wasm:typeof WebAssembly,storage:(()=>{try{localStorage.x=1;return localStorage.x}catch(e){return String(e)}})()})
+        """)
+        print("LIVE FACTS:", facts ?? "nil")
+        XCTAssertEqual(browser.model.phase, .ready)
+        XCTAssertEqual(engine.url?.host(), "roobet.com")
+    }
+}

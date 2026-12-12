@@ -1,0 +1,44 @@
+name: RoobetTV
+options:
+  bundleIdPrefix: tv.roobet.sideload
+  deploymentTarget: { tvOS: "26.0" }
+settings:
+  SWIFT_VERSION: "5.0"
+  MARKETING_VERSION: "0.1.0"
+  CURRENT_PROJECT_VERSION: "1"
+targets:
+  RoobetTV:
+    type: application
+    platform: tvOS
+    sources: [RoobetTV]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: tv.roobet.sideload
+      SWIFT_OBJC_BRIDGING_HEADER: RoobetTV/RoobetTV-Bridging-Header.h
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: RoobetTV/Info.plist
+      properties:
+        CFBundleDisplayName: Roobet
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIRequiredDeviceCapabilities: [arm64]
+        UIUserInterfaceStyle: Dark
+        # Web pages only; the app's own requests stay strict. Game providers use varied TLS setups.
+        NSAppTransportSecurity: { NSAllowsArbitraryLoadsInWebContent: true }
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+  RoobetTVTests:
+    type: bundle.unit-test
+    platform: tvOS
+    sources: [RoobetTVTests]
+    dependencies: [{ target: RoobetTV }]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+schemes:
+  RoobetTV:
+    build: { targets: { RoobetTV: all, RoobetTVTests: [test] } }
+    test: { targets: [RoobetTVTests] }
