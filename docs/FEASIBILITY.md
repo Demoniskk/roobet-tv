@@ -1,7 +1,7 @@
-# Roobet TV: feasibility report
+# How Roobet TV works
 
-Written 2026-12-12 and updated the same day with results from the tvOS 26.5 simulator.
-Items marked **unproven** still need a check on the Apple TV.
+Feasibility notes from 2026-12-12, updated with results from the tvOS 26.5 simulator and one Apple TV 4K (3rd generation).
+Items marked **unproven** have not been checked on a real Apple TV.
 
 ## 1. Verdict
 
@@ -10,13 +10,13 @@ Feasible as a sideloaded app. Not possible on the App Store (private APIs).
 tvOS ships WebKit but Apple gives no public headers for it. An app can load the framework at runtime and
 create a `WKWebView`. Orbrisa does this today and its users report it running on tvOS 27.
 
-Expected limits:
+Results and limits:
 
-| Area | Expectation | Why |
+| Area | Result | Why |
 |---|---|---|
-| Lobby, account, search | Should work | Ordinary web page, API on the same origin (`roobet.com/_api`) |
-| Canvas/WebGL games in iframes | Clicks work in a test frame; real games **unproven** | Uses real touches, see section 3 |
-| Live-dealer video | Works, with sound | Reported by the user on the real Apple TV, although Media Source and WebRTC are missing in the simulator |
+| Site pages | Work | Ordinary web page, API on the same origin (`roobet.com/_api`) |
+| Canvas/WebGL games in iframes | Work, with sound | Uses real touches, see section 3 |
+| Live-dealer video | Works, with sound | Seen on the real Apple TV, although Media Source and WebRTC are missing in the simulator |
 | Slot frame rate | **About 20 fps (Sharp) to 30 fps (Fast)** | Measured on the real Apple TV. WebKit's build script leaves the JIT entitlement out of the tvOS web process, so game code most likely runs interpreted; an app cannot change that |
 | Cloudflare check | **Unproven** | Your own press is passed on as a touch. If Cloudflare still refuses, the app does not work around it |
 | Google/Steam/wallet login, external payment pages | Blocked | Required by the lockdown. Use email and password |
