@@ -51,6 +51,7 @@ static RTHIDEventRef RTMakeHIDEvent(CGPoint point, UITouchPhase phase) {
 }
 
 /// On tvOS, WebKit's recognizers start with no allowed touch types and silently ignore every touch.
+/// Tap recognizers also expect a remote button (Select) by default, which makes them fail on any touch.
 /// Done on each press because WebKit recreates them when its page process restarts.
 static void RTAllowFingerTouches(UIView *target, UIView *root) {
     for (UIView *view = target; view && view != root; view = view.superview) {
@@ -58,6 +59,7 @@ static void RTAllowFingerTouches(UIView *target, UIView *root) {
             BOOL isMenuButton = [recognizer.allowedPressTypes containsObject:@(UIPressTypeMenu)];
             if (recognizer.allowedTouchTypes.count == 0 && !isMenuButton) {
                 recognizer.allowedTouchTypes = @[@(UITouchTypeDirect)];
+                recognizer.allowedPressTypes = @[];
             }
         }
     }
