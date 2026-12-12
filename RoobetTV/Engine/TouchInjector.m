@@ -50,6 +50,19 @@ static RTHIDEventRef RTMakeHIDEvent(CGPoint point, UITouchPhase phase) {
     return create(kCFAllocatorDefault, mach_absolute_time(), 1, 2, mask, point.x, point.y, 0, 0, 0, touching, touching, 0);
 }
 
+/// On tvOS, WebKit's recognizers start with no allowed touch types and silently ignore every touch.
+/// Done on each press because WebKit recreates them when its page process restarts.
+static void RTAllowFingerTouches(UIView *target, UIView *root) {
+    for (UIView *view = target; view && view != root; view = view.superview) {
+        for (UIGestureRecognizer *recognizer in view.gestureRecognizers) {
+            BOOL isMenuButton = [recognizer.allowedPressTypes containsObject:@(UIPressTypeMenu)];
+            if (recognizer.allowedTouchTypes.count == 0 && !isMenuButton) {
+                recognizer.allowedTouchTypes = @[@(UITouchTypeDirect)];
+            }
+        }
+    }
+}
+
 @implementation TouchInjector {
     UITouch *_touch;
 }
@@ -61,6 +74,7 @@ static RTHIDEventRef RTMakeHIDEvent(CGPoint point, UITouchPhase phase) {
     UIWindow *window = view.window;
     UIView *target = [view hitTest:[view convertPoint:point fromView:nil] withEvent:nil];
     if (!window || !target) return;
+    RTAllowFingerTouches(target, view);
 
     UITouch *touch = [[UITouch alloc] init];
     @try {
