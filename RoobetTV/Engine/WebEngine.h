@@ -35,6 +35,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)loadHTML:(NSString *)html baseURL:(NSURL *)baseURL;
 - (void)reload;
 - (void)goBack;
+/// Pixels drawn per page point. Lower is faster but softer; games read it when they load.
+- (void)setRenderScale:(CGFloat)scale;
 - (void)evaluate:(NSString *)script completion:(nullable void (^)(id _Nullable result))completion;
 
 /// Replaces the content of the field reported by wantsTextWithTitle.

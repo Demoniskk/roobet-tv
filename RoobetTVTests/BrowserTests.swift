@@ -139,6 +139,28 @@ final class BrowserTests: XCTestCase {
         XCTAssertNotEqual(engine.url?.host(), "www.wikipedia.org")
     }
 
+    func testPictureQualityKeepsLayoutAndClickPosition() async throws {
+        try launch()
+        for scale in [2.0, 1.5, 1.0] {
+            engine.setRenderScale(scale)
+            try await page("\(canvas)<script>c.onclick=e=>log.push(Math.round(e.clientX)+','+Math.round(e.clientY))</script>")
+            let seen = await js("devicePixelRatio+' '+innerWidth") as? String
+            XCTAssertEqual(seen, "\(scale == 1.5 ? "1.5" : String(Int(scale))) 1280")
+            try await click(x: 900, y: 600)
+            let position = await js("log.join()") as? String
+            XCTAssertEqual(position, "600,400", "scale \(scale)")
+        }
+    }
+
+    func testMenuShowsFrameRate() async throws {
+        try launch()
+        try await page("<p>menu</p>")
+        browser.remote.onMenu()
+        try await wait("frame rate") { (browser.presentedViewController as? UIAlertController)?.message?.hasSuffix("frames per second") == true }
+        print("FPS LOG:", (browser.presentedViewController as? UIAlertController)?.message ?? "nil")
+        snapshot("menu")
+    }
+
     func testScrolling() async throws {
         try launch()
         try await page("<div style='height:5000px'>x</div>")

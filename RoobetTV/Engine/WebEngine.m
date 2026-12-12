@@ -61,6 +61,7 @@
 - (void)setUIDelegate:(id)delegate;
 - (void)_setInputDelegate:(id)delegate;
 - (void (^)(void))_retainActiveFocusedState;
+- (void)_setOverrideDeviceScaleFactor:(CGFloat)scale;
 - (UIScrollView *)scrollView;
 - (NSURL *)URL;
 - (BOOL)canGoBack;
@@ -190,6 +191,10 @@ static id RTMakeDataStore(void) {
 - (void)loadHTML:(NSString *)html baseURL:(NSURL *)baseURL { [_webView loadHTMLString:html baseURL:baseURL]; }
 - (void)reload { [_webView reload]; }
 - (void)goBack { [_webView goBack]; }
+
+- (void)setRenderScale:(CGFloat)scale {
+    if ([_webView respondsToSelector:@selector(_setOverrideDeviceScaleFactor:)]) [_webView _setOverrideDeviceScaleFactor:scale];
+}
 
 - (void)evaluate:(NSString *)script completion:(void (^)(id))completion {
     [_webView evaluateJavaScript:script completionHandler:^(id result, NSError *error) {

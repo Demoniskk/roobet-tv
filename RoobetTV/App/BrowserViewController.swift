@@ -18,6 +18,12 @@ final class BrowserViewController: UIViewController {
     private let cursorSpeed = 1.0
     private let dragThreshold = 60.0
 
+    private static let qualities: [(name: String, scale: Double)] = [("Sharp", 2), ("Balanced", 1.5), ("Fast", 1)]
+    private var quality: Int {
+        get { UserDefaults.standard.object(forKey: "pictureQuality") as? Int ?? 1 }
+        set { UserDefaults.standard.set(newValue, forKey: "pictureQuality") }
+    }
+
     private var pressTravel = CGPoint.zero
     private var isDragging = false
     private var isHighlightPending = false
@@ -44,6 +50,7 @@ final class BrowserViewController: UIViewController {
         engine = WebEngine(frame: view.bounds)
         if let engine {
             engine.delegate = self
+            applyQuality()
             add(engine.view)
         }
         cursor.position = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
@@ -78,6 +85,11 @@ final class BrowserViewController: UIViewController {
         }
         // Also saved when leaving the app; the timer covers the app being killed.
         saveTimer = .scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.saveSession() }
+    }
+
+    private func applyQuality() {
+        // Never above the TV's own scale: on an HD TV that would only add work.
+        engine?.setRenderScale(min(Self.qualities[quality].scale, UIScreen.main.scale))
     }
 
     func saveSession() {
@@ -225,8 +237,33 @@ final class BrowserViewController: UIViewController {
         let menu = UIAlertController(title: "Roobet", message: nil, preferredStyle: .alert)
         menu.addAction(UIAlertAction(title: "Reload Page", style: .default) { [weak self] _ in self?.engine?.reload() })
         menu.addAction(UIAlertAction(title: "Roobet Home", style: .default) { [weak self] _ in self?.engine?.load(NavigationPolicy.home) })
+        menu.addAction(UIAlertAction(title: "Picture Quality: \(Self.qualities[quality].name)", style: .default) { [weak self] _ in self?.showQualityMenu() })
         menu.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         present(menu, animated: true)
+        measureFrameRate { [weak menu] in menu?.message = "\($0) frames per second" }
+    }
+
+    private func showQualityMenu() {
+        let menu = UIAlertController(title: "Picture Quality", message: "Lower quality makes games smoother. The page reloads, so finish your round first.", preferredStyle: .alert)
+        for (index, option) in Self.qualities.enumerated() {
+            menu.addAction(UIAlertAction(title: option.name + (index == quality ? " ✓" : ""), style: .default) { [weak self] _ in
+                guard let self, index != self.quality else { return }
+                self.quality = index
+                self.applyQuality()
+                self.engine?.reload()
+            })
+        }
+        menu.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        present(menu, animated: true)
+    }
+
+    /// Counts the page's drawn frames for one second.
+    private func measureFrameRate(_ completion: @escaping (Int) -> Void) {
+        engine?.evaluate("window.__frames=0;(()=>{const end=performance.now()+1000,f=()=>{if(performance.now()<end){__frames++;requestAnimationFrame(f)}};requestAnimationFrame(f)})();0") { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                self?.engine?.evaluate("window.__frames") { if let frames = $0 as? Int { completion(frames) } }
+            }
+        }
     }
 }
 

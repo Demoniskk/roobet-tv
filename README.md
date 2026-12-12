@@ -11,7 +11,7 @@ It uses private Apple APIs, so it cannot go on the App Store. See [docs/FEASIBIL
 | Press the centre | Click; hold and swipe to drag |
 | Ring up / down / left / right | Scroll |
 | Back | Previous page, or leave the app when there is none |
-| Play/Pause | Reload Page, Roobet Home |
+| Play/Pause | Reload Page, Roobet Home, Picture Quality, and the measured frame rate |
 
 ## Build and install
 
