@@ -84,3 +84,7 @@ Never commit your certificate, profile or password.
 
 Cursor speed is `cursorSpeed` in `RoobetTV/App/BrowserViewController.swift`.
 How it works and why: [docs/FEASIBILITY.md](docs/FEASIBILITY.md).
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).
